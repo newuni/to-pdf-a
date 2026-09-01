@@ -103,12 +103,13 @@ jobs:
             --verbose 2>"${{ runner.temp }}/standalone.log"
           grep "${{ runner.temp }}/runtime-cache" "${{ runner.temp }}/standalone.log"
 
-      - name: Validate standalone Linux output with veraPDF 1.30.2
+      - name: Validate standalone Linux output with veraPDF 1.31.167
         if: runner.os == 'Linux'
         run: |
           docker run --rm \
             --volume "${{ runner.temp }}:/data:ro" \
-            ghcr.io/verapdf/cli:v1.30.2 /data/output.pdf
+            ghcr.io/verapdf/cli@sha256:1cfe00aee9c6afefe4762aa0de586eaf4f64818fe8004427af5dfc4c14214513 \
+            /data/output.pdf
 
       - name: Package standalone executable (Unix)
         if: runner.os != 'Windows'

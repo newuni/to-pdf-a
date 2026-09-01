@@ -1,54 +1,103 @@
 # pdf2pdfa
 
 `pdf2pdfa` converts existing PDF documents to PDF/A-1b, PDF/A-2b, or
-PDF/A-3b on macOS, Linux, and Windows. The command-line interface is written in
-Rust and uses Ghostscript as its document normalisation engine.
+PDF/A-3b on macOS, Linux, and Windows. A standalone release is one executable:
+Ghostscript is included, so there is no installer, package manager, Java
+runtime, or network access required for conversion.
 
-## Current development build
+## Download and run
+
+Download the archive for the computer from the latest GitHub release:
+
+| System | Release archive |
+| --- | --- |
+| Linux x86-64 | `pdf2pdfa-linux-x86_64.tar.gz` |
+| macOS 11+ Apple silicon | `pdf2pdfa-macos-aarch64.tar.gz` |
+| macOS 11+ Intel | `pdf2pdfa-macos-x86_64.tar.gz` |
+| Windows x86-64 | `pdf2pdfa-windows-x86_64.zip` |
+
+On macOS or Linux:
 
 ```console
-cargo build --release
-target/release/pdf2pdfa input.pdf
-target/release/pdf2pdfa input.pdf output.pdf --part 1
-target/release/pdf2pdfa input.pdf --part 3 --overwrite
+tar -xzf pdf2pdfa-linux-x86_64.tar.gz
+./pdf2pdfa input.pdf
 ```
 
-Development builds discover `gs` on `PATH`. A specific executable can be set
-with `--ghostscript PATH` or `PDF2PDFA_GHOSTSCRIPT`. Standalone release builds
-embed the Ghostscript runtime so end users do not need to install it.
+On Windows PowerShell:
 
-The default output name is `<input>.pdfa.pdf`. Existing output is never replaced
-unless `--overwrite` is present, and conversion is committed atomically only
-after the built-in PDF/A checks pass.
+```powershell
+Expand-Archive pdf2pdfa-windows-x86_64.zip -DestinationPath pdf2pdfa
+.\pdf2pdfa\pdf2pdfa.exe input.pdf
+```
 
-## Validation
+Release binaries are not code-signed yet. Verify `SHA256SUMS` before running a
+download; macOS Gatekeeper or Windows SmartScreen may therefore ask for an
+extra confirmation.
 
-Every conversion checks that the output can be parsed and contains:
-
-- at least one page;
-- PDF/A part and level B identification in XMP;
-- a PDF/A output intent; and
-- an embedded ICC profile stream.
-
-These checks catch packaging and command-line regressions, but they are not a
-complete ISO conformance implementation. Install veraPDF and add `--validate`
-when a full validation gate is required:
+## Usage
 
 ```console
+pdf2pdfa input.pdf
+pdf2pdfa input.pdf archive.pdf --part 1
+pdf2pdfa input.pdf --part 3 --overwrite
 pdf2pdfa input.pdf --validate
 ```
 
-## Scope
+The default is PDF/A-2b and an output named `<input>.pdfa.pdf`. The command does
+not replace an existing file unless `--overwrite` is present. It writes through
+a temporary file and moves the result into place only after its checks pass.
 
-Ghostscript supports PDF/A parts 1 through 3 at conformance level B. This tool
-does not claim level A or U output. Encrypted inputs and preservation of digital
-signatures are outside the initial scope because conversion rewrites the PDF.
+Run `pdf2pdfa --help` for all options. `--ghostscript PATH` overrides the
+included engine, and `--verapdf PATH` selects the validator used by
+`--validate`.
 
-See [the architecture notes](docs/architecture.md) for the engine, packaging,
-validation, and licensing decisions.
+## Validation
 
-## License
+Every conversion checks that the result parses and contains at least one page,
+the requested PDF/A part and B conformance in XMP, a PDF/A output intent, and an
+embedded ICC profile. These checks catch conversion and packaging failures;
+they are deliberately not presented as a full ISO conformance implementation.
 
-The project is licensed under AGPL-3.0-or-later. Standalone releases contain an
-AGPL Ghostscript runtime. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+For an authoritative gate, install veraPDF separately and use `--validate`.
+veraPDF is optional and is not included because that would add a Java runtime
+and substantially increase the standalone download.
 
+## First-run cache
+
+The executable extracts its included Ghostscript runtime once into a
+content-addressed user cache and reuses it on later runs:
+
+- macOS: `~/Library/Caches/pdf2pdfa/ghostscript/`
+- Linux: `${XDG_CACHE_HOME:-~/.cache}/pdf2pdfa/ghostscript/`
+- Windows: `%LOCALAPPDATA%\pdf2pdfa\ghostscript\`
+
+Set `PDF2PDFA_CACHE_DIR` to choose another location. The cache is safe to remove;
+the next conversion recreates it.
+
+## Development
+
+Rust 1.88 or newer is required. A normal development build uses `gs` from
+`PATH`:
+
+```console
+cargo build
+cargo test --all-targets
+cargo clippy --all-targets -- -D warnings
+```
+
+The release workflow builds a pinned platform runtime, embeds it through
+`PDF2PDFA_GS_BUNDLE`, tests that the executable works with a restricted `PATH`,
+and publishes checksums plus the corresponding Ghostscript source. Linux uses
+static musl binaries so it does not inherit the build runner's glibc version;
+both macOS architectures set a macOS 11 deployment target.
+
+## Scope and license
+
+Only PDF/A-1b, PDF/A-2b, and PDF/A-3b are advertised. Level A/U, encrypted
+inputs, and preservation of digital signatures are outside the current scope;
+conversion necessarily rewrites the PDF.
+
+The project is AGPL-3.0-or-later because standalone releases contain AGPL
+Ghostscript. A commercial Artifex license is the alternative for distributors
+who cannot comply with the AGPL. See [the architecture notes](docs/architecture.md)
+and [third-party notices](THIRD_PARTY_NOTICES.md).

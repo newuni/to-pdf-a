@@ -15,16 +15,24 @@ jobs:
       matrix:
         include:
           - runner: ubuntu-24.04
-            artifact: pdf2pdfa-linux-x86_64
+            artifact: pdf2pdfa-linux-x86_64.tar.gz
+            macos_deployment_target: ''
+            rustflags: ''
             target: x86_64-unknown-linux-musl
           - runner: macos-15
-            artifact: pdf2pdfa-macos-aarch64
+            artifact: pdf2pdfa-macos-aarch64.tar.gz
+            macos_deployment_target: '11.0'
+            rustflags: ''
             target: aarch64-apple-darwin
           - runner: macos-15-intel
-            artifact: pdf2pdfa-macos-x86_64
+            artifact: pdf2pdfa-macos-x86_64.tar.gz
+            macos_deployment_target: '11.0'
+            rustflags: ''
             target: x86_64-apple-darwin
           - runner: windows-2025
-            artifact: pdf2pdfa-windows-x86_64.exe
+            artifact: pdf2pdfa-windows-x86_64.zip
+            macos_deployment_target: ''
+            rustflags: '-C target-feature=+crt-static'
             target: x86_64-pc-windows-msvc
     runs-on: ${{ matrix.runner }}
     steps:
@@ -57,6 +65,8 @@ jobs:
       - name: Build Ghostscript runtime (macOS)
         if: runner.os == 'macOS'
         shell: bash
+        env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macos_deployment_target }}
         run: |
           scripts/build_ghostscript_unix.sh \
             "${{ runner.temp }}/ghostscript-build" \
@@ -73,7 +83,9 @@ jobs:
       - name: Build standalone executable
         shell: bash
         env:
+          MACOSX_DEPLOYMENT_TARGET: ${{ matrix.macos_deployment_target }}
           PDF2PDFA_GS_BUNDLE: ${{ runner.temp }}/ghostscript-runtime.zip
+          RUSTFLAGS: ${{ matrix.rustflags }}
         run: cargo build --release --locked --target "${{ matrix.target }}"
 
       - name: Smoke test standalone executable (Unix)
@@ -81,7 +93,7 @@ jobs:
         shell: bash
         run: |
           python3 -c "import base64,pathlib; pathlib.Path('${{ runner.temp }}/source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
-          mkdir -p "${{ runner.temp }}/runtime-cache" dist
+          mkdir -p "${{ runner.temp }}/runtime-cache"
           binary="target/${{ matrix.target }}/release/pdf2pdfa"
           PDF2PDFA_CACHE_DIR="${{ runner.temp }}/runtime-cache" \
             PATH=/usr/bin:/bin \
@@ -90,7 +102,6 @@ jobs:
             "${{ runner.temp }}/output.pdf" \
             --verbose 2>"${{ runner.temp }}/standalone.log"
           grep "${{ runner.temp }}/runtime-cache" "${{ runner.temp }}/standalone.log"
-          cp "$binary" "dist/${{ matrix.artifact }}"
 
       - name: Validate standalone Linux output with veraPDF 1.30.2
         if: runner.os == 'Linux'
@@ -99,12 +110,23 @@ jobs:
             --volume "${{ runner.temp }}:/data:ro" \
             ghcr.io/verapdf/cli:v1.30.2 /data/output.pdf
 
+      - name: Package standalone executable (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          package="${{ runner.temp }}/package"
+          mkdir -p "$package" dist
+          cp "target/${{ matrix.target }}/release/pdf2pdfa" "$package/pdf2pdfa"
+          cp LICENSE THIRD_PARTY_NOTICES.md "$package/"
+          tar -czf "dist/${{ matrix.artifact }}" \
+            -C "$package" pdf2pdfa LICENSE THIRD_PARTY_NOTICES.md
+
       - name: Smoke test standalone executable (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           python -c "import base64,pathlib; pathlib.Path(r'${{ runner.temp }}\source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
-          New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\runtime-cache", dist | Out-Null
+          New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\runtime-cache" | Out-Null
           $env:PDF2PDFA_CACHE_DIR = "${{ runner.temp }}\runtime-cache"
           $env:PATH = "$env:SystemRoot\System32"
           $Binary = "target\${{ matrix.target }}\release\pdf2pdfa.exe"
@@ -114,11 +136,20 @@ jobs:
             --verbose 2>"${{ runner.temp }}\standalone.log"
           if ($LASTEXITCODE -ne 0) { throw 'standalone smoke test failed' }
           Select-String -Path "${{ runner.temp }}\standalone.log" -Pattern ([regex]::Escape("${{ runner.temp }}\runtime-cache"))
-          Copy-Item $Binary "dist\${{ matrix.artifact }}"
+
+      - name: Package standalone executable (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $Package = "${{ runner.temp }}\package"
+          New-Item -ItemType Directory -Force -Path $Package, dist | Out-Null
+          Copy-Item "target\${{ matrix.target }}\release\pdf2pdfa.exe" "$Package\pdf2pdfa.exe"
+          Copy-Item LICENSE, THIRD_PARTY_NOTICES.md $Package
+          Compress-Archive -Path "$Package\*" -DestinationPath "dist\${{ matrix.artifact }}"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: standalone-${{ matrix.artifact }}
+          name: standalone-${{ matrix.target }}
           path: dist/${{ matrix.artifact }}
           if-no-files-found: error
 

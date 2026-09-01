@@ -25,6 +25,11 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes ghostscript
 
+      - name: Audit locked dependencies
+        run: |
+          cargo install cargo-audit --version 0.22.2 --locked
+          cargo audit
+
       - name: Check formatting
         run: cargo fmt --all -- --check
 
@@ -44,4 +49,3 @@ jobs:
           docker run --rm \
             --volume "${{ runner.temp }}:/data:ro" \
             ghcr.io/verapdf/cli:v1.30.2 /data/output.pdf
-

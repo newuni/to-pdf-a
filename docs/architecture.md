@@ -36,9 +36,31 @@ executable. On first use it is unpacked to a content-addressed user cache and is
 then reused. This keeps distribution to one executable without requiring an
 installer or a network connection at conversion time.
 
+The bundle is a deterministic ZIP included at link time. Extraction rejects
+absolute or parent-relative paths, symbolic links, and more than 512 MiB of
+declared output. A hash marker makes cache reuse deterministic; a failed or
+unwritable cache falls back to a process-lifetime temporary directory. Explicit
+`--ghostscript` selection takes precedence over the bundle.
+
 The release matrix targets Linux x86-64, Windows x86-64, macOS arm64, and macOS
 x86-64. Each binary must be built and tested on its target operating system;
 Ghostscript's build system does not fully support cross-compilation.
+
+Linux is built against musl and both the Rust CLI and Ghostscript are statically
+linked. Ghostscript initialization resources remain inside the embedded bundle
+because its ROM-file generator is not portable to the release musl toolchain.
+macOS compiles those resources into Ghostscript and links only Apple system
+libraries with a macOS 11 deployment target. Windows builds the same pinned
+source with MSVC, `MAKEDLL=0`, and the static C/C++ runtime; the build fails if
+dependency inspection finds a Visual C++ redistributable DLL. Its ICC resources
+remain in the embedded bundle. The final release archives also carry the project
+license and third-party notice.
+
+The workflow smoke-tests every executable with a restricted `PATH`, which proves
+that a system Ghostscript is not being selected accidentally. The Linux result
+also goes through veraPDF. Code signing and notarization are intentionally left
+for a future release configuration because they require project-owned Apple and
+Microsoft signing credentials.
 
 ## Licensing boundary
 
@@ -47,4 +69,3 @@ license. A standalone binary that embeds the AGPL Ghostscript runtime is
 therefore distributed as AGPL-3.0-or-later with corresponding source. An owner
 who cannot meet those terms must build against a commercially licensed runtime
 or distribute the unbundled CLI and require a separately installed Ghostscript.
-

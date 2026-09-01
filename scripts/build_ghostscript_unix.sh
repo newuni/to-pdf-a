@@ -16,8 +16,14 @@ script_directory=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)
 archive="$work_directory/ghostscript-$GHOSTSCRIPT_VERSION.tar.xz"
 source_directory="$work_directory/ghostscript-$GHOSTSCRIPT_VERSION"
 compile_inits=--enable-compile-inits
+platform=$(uname -s)
 
-if [ "$(uname -s)" = Linux ] && [ "${PDF2PDFA_STATIC_LINUX:-0}" = 1 ]; then
+if [ "$platform" = Darwin ]; then
+    : "${MACOSX_DEPLOYMENT_TARGET:=11.0}"
+    export MACOSX_DEPLOYMENT_TARGET
+fi
+
+if [ "$platform" = Linux ] && [ "${PDF2PDFA_STATIC_LINUX:-0}" = 1 ]; then
     compile_inits=--disable-compile-inits
     LDFLAGS=-static
     export LDFLAGS
@@ -73,11 +79,16 @@ if [ ! -f "$source_directory/bin/gs" ]; then
     make -j "$jobs"
 fi
 
-case "$(uname -s)" in
+case "$platform" in
     Darwin)
         if otool -L "$source_directory/bin/gs" | grep -E '/(opt/homebrew|usr/local|Cellar)/' >/dev/null; then
             echo "error: Ghostscript links to a package-manager library" >&2
             otool -L "$source_directory/bin/gs" >&2
+            exit 1
+        fi
+        actual_deployment_target=$(otool -l "$source_directory/bin/gs" | awk '$1 == "minos" { print $2; exit }')
+        if [ "$actual_deployment_target" != "$MACOSX_DEPLOYMENT_TARGET" ]; then
+            echo "error: Ghostscript targets macOS $actual_deployment_target, expected $MACOSX_DEPLOYMENT_TARGET" >&2
             exit 1
         fi
         strip -x "$source_directory/bin/gs"
@@ -91,7 +102,7 @@ case "$(uname -s)" in
         strip "$source_directory/bin/gs"
         ;;
     *)
-        echo "error: unsupported Unix platform: $(uname -s)" >&2
+        echo "error: unsupported Unix platform: $platform" >&2
         exit 1
         ;;
 esac

@@ -89,8 +89,7 @@ fn validate_xmp(
     }
     if conformance.map(str::to_ascii_uppercase).as_deref() != Some("B") {
         return Err(AppError::PdfaValidation(format!(
-            "XMP identifies conformance {:?}, expected B",
-            conformance
+            "XMP identifies conformance {conformance:?}, expected B"
         )));
     }
 

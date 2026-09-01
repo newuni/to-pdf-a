@@ -1,0 +1,148 @@
+name: Standalone release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            artifact: pdf2pdfa-linux-x86_64
+            target: x86_64-unknown-linux-musl
+          - runner: macos-15
+            artifact: pdf2pdfa-macos-aarch64
+            target: aarch64-apple-darwin
+          - runner: macos-15-intel
+            artifact: pdf2pdfa-macos-x86_64
+            target: x86_64-apple-darwin
+          - runner: windows-2025
+            artifact: pdf2pdfa-windows-x86_64.exe
+            target: x86_64-pc-windows-msvc
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust 1.88
+        shell: bash
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal
+          rustup default 1.88.0
+          rustup target add "${{ matrix.target }}"
+
+      - name: Install musl linker
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes musl-tools
+
+      - name: Build static Ghostscript runtime (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          docker run --rm \
+            --volume "${GITHUB_WORKSPACE}:/repo:ro" \
+            --volume "${{ runner.temp }}:/build" \
+            --workdir /repo \
+            alpine:3.22 \
+            sh -c 'apk add --no-cache build-base ca-certificates curl linux-headers python3 xz >/dev/null && PDF2PDFA_STATIC_LINUX=1 /repo/scripts/build_ghostscript_unix.sh /build/ghostscript-build /build/ghostscript-runtime.zip'
+
+      - name: Build Ghostscript runtime (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          scripts/build_ghostscript_unix.sh \
+            "${{ runner.temp }}/ghostscript-build" \
+            "${{ runner.temp }}/ghostscript-runtime.zip"
+
+      - name: Build Ghostscript runtime (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          scripts/build_ghostscript_windows.ps1 `
+            -WorkDirectory "${{ runner.temp }}\ghostscript-build" `
+            -OutputZip "${{ runner.temp }}\ghostscript-runtime.zip"
+
+      - name: Build standalone executable
+        shell: bash
+        env:
+          PDF2PDFA_GS_BUNDLE: ${{ runner.temp }}/ghostscript-runtime.zip
+        run: cargo build --release --locked --target "${{ matrix.target }}"
+
+      - name: Smoke test standalone executable (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          python3 -c "import base64,pathlib; pathlib.Path('${{ runner.temp }}/source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
+          mkdir -p "${{ runner.temp }}/runtime-cache" dist
+          binary="target/${{ matrix.target }}/release/pdf2pdfa"
+          PDF2PDFA_CACHE_DIR="${{ runner.temp }}/runtime-cache" \
+            PATH=/usr/bin:/bin \
+            "$binary" \
+            "${{ runner.temp }}/source.pdf" \
+            "${{ runner.temp }}/output.pdf" \
+            --verbose 2>"${{ runner.temp }}/standalone.log"
+          grep "${{ runner.temp }}/runtime-cache" "${{ runner.temp }}/standalone.log"
+          cp "$binary" "dist/${{ matrix.artifact }}"
+
+      - name: Validate standalone Linux output with veraPDF 1.30.2
+        if: runner.os == 'Linux'
+        run: |
+          docker run --rm \
+            --volume "${{ runner.temp }}:/data:ro" \
+            ghcr.io/verapdf/cli:v1.30.2 /data/output.pdf
+
+      - name: Smoke test standalone executable (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -c "import base64,pathlib; pathlib.Path(r'${{ runner.temp }}\source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
+          New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\runtime-cache", dist | Out-Null
+          $env:PDF2PDFA_CACHE_DIR = "${{ runner.temp }}\runtime-cache"
+          $env:PATH = "$env:SystemRoot\System32"
+          $Binary = "target\${{ matrix.target }}\release\pdf2pdfa.exe"
+          & $Binary `
+            "${{ runner.temp }}\source.pdf" `
+            "${{ runner.temp }}\output.pdf" `
+            --verbose 2>"${{ runner.temp }}\standalone.log"
+          if ($LASTEXITCODE -ne 0) { throw 'standalone smoke test failed' }
+          Select-String -Path "${{ runner.temp }}\standalone.log" -Pattern ([regex]::Escape("${{ runner.temp }}\runtime-cache"))
+          Copy-Item $Binary "dist\${{ matrix.artifact }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: standalone-${{ matrix.artifact }}
+          path: dist/${{ matrix.artifact }}
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: standalone-*
+          path: dist
+          merge-multiple: true
+
+      - name: Include corresponding Ghostscript source
+        run: |
+          curl --fail --location --silent --show-error \
+            --output dist/ghostscript-10.07.1.tar.xz \
+            https://github.com/ArtifexSoftware/ghostpdl-downloads/releases/download/gs10071/ghostscript-10.07.1.tar.xz
+          echo '1cdb766de8db8f1e589c817f09c5855ea5f65dfc8540e465a69ac14c18416025  dist/ghostscript-10.07.1.tar.xz' | sha256sum --check
+          cd dist
+          sha256sum pdf2pdfa-* ghostscript-10.07.1.tar.xz > SHA256SUMS
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${GITHUB_REF_NAME}" dist/* --generate-notes --verify-tag

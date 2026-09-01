@@ -1,0 +1,47 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Install Rust 1.88
+        run: |
+          rustup toolchain install 1.88.0 --profile minimal --component clippy,rustfmt
+          rustup default 1.88.0
+
+      - name: Install conversion engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes ghostscript
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Lint
+        run: cargo clippy --locked --all-targets -- -D warnings
+
+      - name: Test
+        run: cargo test --locked --all-targets
+
+      - name: Convert smoke-test fixture
+        run: |
+          python3 -c "import base64,pathlib; pathlib.Path('${{ runner.temp }}/source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
+          cargo run --locked -- "${{ runner.temp }}/source.pdf" "${{ runner.temp }}/output.pdf" --part 2
+
+      - name: Validate with veraPDF 1.30.2
+        run: |
+          docker run --rm \
+            --volume "${{ runner.temp }}:/data:ro" \
+            ghcr.io/verapdf/cli:v1.30.2 /data/output.pdf
+

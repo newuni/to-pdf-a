@@ -6,18 +6,27 @@ use std::{
     process::Command,
 };
 
+use crate::runtime::{self, EmbeddedRuntime};
 use crate::{cli::PdfaPart, error::AppError};
 
 #[derive(Debug)]
 pub struct Ghostscript {
     program: PathBuf,
     version: String,
+    environment: Vec<(OsString, OsString)>,
+    _runtime: Option<EmbeddedRuntime>,
 }
 
 impl Ghostscript {
     pub fn resolve(explicit: Option<PathBuf>) -> Result<Self, AppError> {
         if let Some(program) = explicit {
-            return Self::probe(program);
+            return Self::probe(program, Vec::new(), None);
+        }
+
+        if let Some(runtime) = runtime::resolve()? {
+            let program = runtime.program.clone();
+            let environment = runtime.environment.clone();
+            return Self::probe(program, environment, Some(runtime));
         }
 
         let candidates: &[&str] = if cfg!(windows) {
@@ -27,7 +36,7 @@ impl Ghostscript {
         };
 
         for candidate in candidates {
-            if let Ok(engine) = Self::probe(PathBuf::from(candidate)) {
+            if let Ok(engine) = Self::probe(PathBuf::from(candidate), Vec::new(), None) {
                 return Ok(engine);
             }
         }
@@ -35,8 +44,13 @@ impl Ghostscript {
         Err(AppError::GhostscriptNotFound)
     }
 
-    fn probe(program: PathBuf) -> Result<Self, AppError> {
+    fn probe(
+        program: PathBuf,
+        environment: Vec<(OsString, OsString)>,
+        runtime: Option<EmbeddedRuntime>,
+    ) -> Result<Self, AppError> {
         let result = Command::new(&program)
+            .envs(environment.iter().cloned())
             .arg("--version")
             .output()
             .map_err(|source| AppError::GhostscriptLaunch {
@@ -52,7 +66,12 @@ impl Ghostscript {
         }
 
         let version = String::from_utf8_lossy(&result.stdout).trim().to_owned();
-        Ok(Self { program, version })
+        Ok(Self {
+            program,
+            version,
+            environment,
+            _runtime: runtime,
+        })
     }
 
     pub fn version(&self) -> &str {
@@ -72,6 +91,7 @@ impl Ghostscript {
     ) -> Result<(), AppError> {
         let mut command = Command::new(&self.program);
         command
+            .envs(self.environment.iter().cloned())
             .current_dir(assets_dir)
             .arg("-dSAFER")
             .arg("-dBATCH")

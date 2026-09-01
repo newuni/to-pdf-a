@@ -38,6 +38,16 @@ pub enum AppError {
     #[error("Ghostscript did not create a non-empty output document")]
     EmptyOutput,
 
+    #[error("bundled Ghostscript runtime is invalid: {0}")]
+    RuntimeArchive(String),
+
+    #[error("could not prepare bundled Ghostscript at {path}: {source}")]
+    RuntimeIo {
+        path: PathBuf,
+        #[source]
+        source: io::Error,
+    },
+
     #[error("built-in PDF/A check failed: {0}")]
     PdfaValidation(String),
 
@@ -74,7 +84,10 @@ impl AppError {
             | Self::SameInputAndOutput(_)
             | Self::OutputExists(_)
             | Self::InvalidOutput(_) => 2,
-            Self::GhostscriptNotFound | Self::GhostscriptLaunch { .. } => 3,
+            Self::GhostscriptNotFound
+            | Self::GhostscriptLaunch { .. }
+            | Self::RuntimeArchive(_)
+            | Self::RuntimeIo { .. } => 3,
             Self::GhostscriptFailed { .. } | Self::EmptyOutput => 4,
             Self::PdfaValidation(_) | Self::VeraPdfLaunch(_) | Self::VeraPdfFailed(_) => 5,
             Self::OutputWrite { .. } | Self::Io { .. } | Self::Profile(_) => 1,

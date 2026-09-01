@@ -2,4 +2,4 @@
 /dist/
 /tmp/
 *.pdfa.pdf
-
+.DS_Store

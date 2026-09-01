@@ -2,6 +2,7 @@ pub mod cli;
 mod engine;
 mod error;
 mod pdfa;
+mod runtime;
 mod validation;
 
 use std::{

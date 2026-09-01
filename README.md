@@ -5,6 +5,30 @@ PDF/A-3b on macOS, Linux, and Windows. A standalone release is one executable:
 Ghostscript is included, so there is no installer, package manager, Java
 runtime, or network access required for conversion.
 
+## What is PDF/A, and why is it important?
+
+PDF/A is the ISO-standardized archival subset of PDF (ISO 19005). It is
+designed so a document can still be opened and rendered consistently years or
+decades after the software and systems that created it have disappeared. A
+conforming PDF/A file carries the resources needed for reliable reproduction,
+such as embedded fonts, device-independent color information, and standardized
+metadata, while restricting features that depend on external or changing
+state.
+
+That makes PDF/A particularly useful for documents that must remain readable,
+portable, and self-contained over the long term, including:
+
+- public-sector and regulated records;
+- contracts, invoices, and compliance evidence;
+- institutional archives, libraries, and research material.
+
+This tool produces B-level conformance, which focuses on preserving the visual
+appearance of a document. PDF/A-1b is the most conservative option, PDF/A-2b
+supports newer PDF features and is the default, and PDF/A-3b additionally
+allows arbitrary files to be embedded. PDF/A improves long-term preservation,
+but it does not by itself prove authenticity, provide accessibility semantics,
+or replace authoritative validation with a tool such as veraPDF.
+
 ## Download and run
 
 Download the archive for the computer from the latest GitHub release:

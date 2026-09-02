@@ -1,9 +1,9 @@
 # pdf2pdfa
 
 `pdf2pdfa` converts existing PDF documents to PDF/A-1b, PDF/A-2b, or
-PDF/A-3b on macOS, Linux, and Windows. A standalone release is one executable:
-Ghostscript is included, so there is no installer, package manager, Java
-runtime, or network access required for conversion.
+PDF/A-3b on macOS, Linux, and Windows. The standalone executables include
+Ghostscript, so there is no installer, package manager, Java runtime, or
+network access required for conversion.
 
 ## What is PDF/A, and why is it important?
 
@@ -47,11 +47,16 @@ tar -xzf pdf2pdfa-linux-x86_64.tar.gz
 ./pdf2pdfa input.pdf
 ```
 
-On Windows PowerShell:
+On Windows, extract the ZIP and double-click `PDF2PDFA.exe`. Select a PDF or
+drag it onto the window, keep the recommended PDF/A-2b profile unless another
+part is required, and choose **Convertir**. The output is written beside the
+original document as `<name>.pdfa.pdf`.
+
+Advanced users can keep using PowerShell with the included CLI:
 
 ```powershell
 Expand-Archive pdf2pdfa-windows-x86_64.zip -DestinationPath pdf2pdfa
-.\pdf2pdfa\pdf2pdfa.exe input.pdf
+.\pdf2pdfa\pdf2pdfa-cli.exe input.pdf
 ```
 
 Release binaries are not code-signed yet. Verify `SHA256SUMS` before running a
@@ -110,10 +115,12 @@ cargo clippy --all-targets -- -D warnings
 ```
 
 The release workflow builds a pinned platform runtime, embeds it through
-`PDF2PDFA_GS_BUNDLE`, tests that the executable works with a restricted `PATH`,
-and publishes checksums plus the corresponding Ghostscript source. Linux uses
-static musl binaries so it does not inherit the build runner's glibc version;
-both macOS architectures set a macOS 11 deployment target.
+`PDF2PDFA_GS_BUNDLE`, tests that every packaged executable works with a
+restricted `PATH`, and publishes checksums plus the corresponding Ghostscript
+source. The Windows archive contains the native `PDF2PDFA.exe` interface and
+the `pdf2pdfa-cli.exe` command. Linux uses static musl binaries so it does not
+inherit the build runner's glibc version; both macOS architectures set a macOS
+11 deployment target.
 
 ## Scope and license
 

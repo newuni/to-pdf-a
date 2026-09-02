@@ -122,21 +122,44 @@ jobs:
           tar -czf "dist/${{ matrix.artifact }}" \
             -C "$package" pdf2pdfa LICENSE THIRD_PARTY_NOTICES.md
 
-      - name: Smoke test standalone executable (Windows)
+      - name: Smoke test standalone CLI (Windows)
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
           python -c "import base64,pathlib; pathlib.Path(r'${{ runner.temp }}\source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
-          New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\runtime-cache" | Out-Null
-          $env:PDF2PDFA_CACHE_DIR = "${{ runner.temp }}\runtime-cache"
+          New-Item -ItemType Directory -Force -Path "${{ runner.temp }}\cli-runtime-cache" | Out-Null
+          $env:PDF2PDFA_CACHE_DIR = "${{ runner.temp }}\cli-runtime-cache"
           $env:PATH = "$env:SystemRoot\System32"
           $Binary = "target\${{ matrix.target }}\release\pdf2pdfa.exe"
           & $Binary `
             "${{ runner.temp }}\source.pdf" `
-            "${{ runner.temp }}\output.pdf" `
+            "${{ runner.temp }}\cli-output.pdf" `
             --verbose 2>"${{ runner.temp }}\standalone.log"
-          if ($LASTEXITCODE -ne 0) { throw 'standalone smoke test failed' }
-          Select-String -Path "${{ runner.temp }}\standalone.log" -Pattern ([regex]::Escape("${{ runner.temp }}\runtime-cache"))
+          if ($LASTEXITCODE -ne 0) { throw 'standalone CLI smoke test failed' }
+          Select-String -Path "${{ runner.temp }}\standalone.log" -Pattern ([regex]::Escape("${{ runner.temp }}\cli-runtime-cache"))
+
+      - name: Smoke test graphical executable (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $Cache = "${{ runner.temp }}\gui-runtime-cache"
+          $Output = "${{ runner.temp }}\gui-output.pdf"
+          New-Item -ItemType Directory -Force -Path $Cache | Out-Null
+          $env:PDF2PDFA_CACHE_DIR = $Cache
+          $env:PATH = "$env:SystemRoot\System32"
+
+          $StartInfo = [System.Diagnostics.ProcessStartInfo]::new()
+          $StartInfo.FileName = (Resolve-Path "target\${{ matrix.target }}\release\pdf2pdfa-gui.exe").Path
+          $StartInfo.UseShellExecute = $false
+          $StartInfo.ArgumentList.Add('--smoke-test')
+          $StartInfo.ArgumentList.Add("${{ runner.temp }}\source.pdf")
+          $StartInfo.ArgumentList.Add($Output)
+          $Process = [System.Diagnostics.Process]::Start($StartInfo)
+          $Process.WaitForExit()
+
+          if ($Process.ExitCode -ne 0) { throw "graphical smoke test failed with exit code $($Process.ExitCode)" }
+          if (-not (Test-Path $Output) -or (Get-Item $Output).Length -eq 0) { throw 'graphical smoke test did not create a PDF' }
+          if (-not (Test-Path "$Cache\ghostscript")) { throw 'graphical executable did not extract its bundled runtime' }
 
       - name: Package standalone executable (Windows)
         if: runner.os == 'Windows'
@@ -144,7 +167,9 @@ jobs:
         run: |
           $Package = "${{ runner.temp }}\package"
           New-Item -ItemType Directory -Force -Path $Package, dist | Out-Null
-          Copy-Item "target\${{ matrix.target }}\release\pdf2pdfa.exe" "$Package\pdf2pdfa.exe"
+          Copy-Item "target\${{ matrix.target }}\release\pdf2pdfa-gui.exe" "$Package\PDF2PDFA.exe"
+          Copy-Item "target\${{ matrix.target }}\release\pdf2pdfa.exe" "$Package\pdf2pdfa-cli.exe"
+          Copy-Item "docs\LEEME-WINDOWS.txt" $Package
           Copy-Item LICENSE, THIRD_PARTY_NOTICES.md $Package
           Compress-Archive -Path "$Package\*" -DestinationPath "dist\${{ matrix.artifact }}"
 

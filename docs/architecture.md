@@ -33,8 +33,15 @@ The Rust layer owns the behaviour that should be consistent across platforms:
 Development builds can use `--ghostscript PATH` or a Ghostscript executable on
 `PATH`. Release builds embed a platform-specific Ghostscript runtime in the Rust
 executable. On first use it is unpacked to a content-addressed user cache and is
-then reused. This keeps distribution to one executable without requiring an
+then reused. This keeps each program self-contained without requiring an
 installer or a network connection at conversion time.
+
+Windows also ships a native Win32 front end for users who should not need a
+terminal. `PDF2PDFA.exe` provides file selection, drag and drop, profile
+selection, overwrite confirmation, conversion status, and an open-folder
+action. It calls the same `pdf2pdfa::run` library boundary as the CLI and does
+the conversion on a worker thread so the window remains responsive. The
+`pdf2pdfa-cli.exe` command remains available for automation and advanced use.
 
 The bundle is a deterministic ZIP included at link time. Extraction rejects
 absolute or parent-relative paths, symbolic links, and more than 512 MiB of
@@ -57,9 +64,11 @@ remain in the embedded bundle. The final release archives also carry the project
 license and third-party notice.
 
 The workflow smoke-tests every executable with a restricted `PATH`, which proves
-that a system Ghostscript is not being selected accidentally. The Linux result
-also goes through veraPDF. Code signing and notarization are intentionally left
-for a future release configuration because they require project-owned Apple and
+that a system Ghostscript is not being selected accidentally. The graphical
+Windows binary exposes a non-interactive smoke mode solely for this native
+release check; normal launches always use the window. The Linux result also goes
+through veraPDF. Code signing and notarization are intentionally left for a
+future release configuration because they require project-owned Apple and
 Microsoft signing credentials.
 
 ## Licensing boundary

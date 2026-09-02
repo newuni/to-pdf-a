@@ -1,0 +1,33 @@
+PDF2PDFA PARA WINDOWS
+=====================
+
+No necesita instalación.
+
+USO CON INTERFAZ GRÁFICA
+------------------------
+
+1. Haz doble clic en PDF2PDFA.exe.
+2. Pulsa «Seleccionar…» o arrastra un PDF sobre la ventana.
+3. Mantén PDF/A-2b salvo que necesites expresamente otro formato.
+4. Pulsa «Convertir».
+
+El resultado se guarda junto al documento original con el nombre
+<nombre>.pdfa.pdf. Al terminar puedes abrir su carpeta desde la aplicación.
+
+También puedes arrastrar un PDF directamente sobre PDF2PDFA.exe para abrirlo
+ya seleccionado.
+
+USO AVANZADO POR TERMINAL
+------------------------
+
+El ejecutable pdf2pdfa-cli.exe conserva todas las opciones de línea de
+comandos. Por ejemplo:
+
+    .\pdf2pdfa-cli.exe documento.pdf
+
+SEGURIDAD
+---------
+
+Los ejecutables todavía no están firmados. Windows SmartScreen podría pedir
+una confirmación adicional la primera vez que se abran. Comprueba SHA256SUMS
+desde la página de la release si necesitas verificar la descarga.

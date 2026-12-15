@@ -44,11 +44,11 @@ jobs:
           python3 -c "import base64,pathlib; pathlib.Path('${{ runner.temp }}/source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
           cargo run --locked -- "${{ runner.temp }}/source.pdf" "${{ runner.temp }}/output.pdf" --part 2
 
-      - name: Validate with veraPDF 1.31.167
+      - name: Validate with veraPDF 1.31.259
         run: |
           docker run --rm \
             --volume "${{ runner.temp }}:/data:ro" \
-            ghcr.io/verapdf/cli@sha256:1cfe00aee9c6afefe4762aa0de586eaf4f64818fe8004427af5dfc4c14214513 \
+            ghcr.io/verapdf/cli@sha256:71fa777c561ffb26e90e7947ee561c32e04c0bb26350072cad8b1a24d2bc587a \
             /data/output.pdf
 
   windows:

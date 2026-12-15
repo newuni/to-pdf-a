@@ -107,6 +107,10 @@ fn extract(bundle: &[u8], destination: &Path) -> Result<(), AppError> {
         let mut entry = archive
             .by_index(index)
             .map_err(|error| AppError::RuntimeArchive(error.to_string()))?;
+        let name = entry
+            .name()
+            .map_err(|error| AppError::RuntimeArchive(error.to_string()))?
+            .into_owned();
         total_size = total_size
             .checked_add(entry.size())
             .ok_or_else(|| AppError::RuntimeArchive("runtime size overflow".to_owned()))?;
@@ -122,14 +126,13 @@ fn extract(bundle: &[u8], destination: &Path) -> Result<(), AppError> {
             .is_some_and(|mode| mode & 0o170000 == 0o120000)
         {
             return Err(AppError::RuntimeArchive(format!(
-                "symbolic links are not allowed: {}",
-                entry.name()
+                "symbolic links are not allowed: {name}"
             )));
         }
 
-        let relative = entry.enclosed_name().ok_or_else(|| {
-            AppError::RuntimeArchive(format!("unsafe archive path: {}", entry.name()))
-        })?;
+        let relative = entry
+            .enclosed_name()
+            .ok_or_else(|| AppError::RuntimeArchive(format!("unsafe archive path: {name}")))?;
         let output = destination.join(relative);
         if entry.is_dir() {
             fs::create_dir_all(&output).map_err(|source| AppError::RuntimeIo {

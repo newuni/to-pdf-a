@@ -31,7 +31,8 @@ or replace authoritative validation with a tool such as veraPDF.
 
 ## Download and run
 
-Download the archive for the computer from the latest GitHub release:
+Download the archive for the computer and `SHA256SUMS` from the latest GitHub
+release:
 
 | System | Release archive |
 | --- | --- |
@@ -40,22 +41,49 @@ Download the archive for the computer from the latest GitHub release:
 | macOS 11+ Intel | `pdf2pdfa-macos-x86_64.tar.gz` |
 | Windows x86-64 | `pdf2pdfa-windows-x86_64.zip` |
 
-On macOS or Linux:
+Verify the downloaded archive against `SHA256SUMS` before extracting or running
+it.
+
+On Linux x86-64:
 
 ```console
+sha256sum -c --ignore-missing SHA256SUMS
 tar -xzf pdf2pdfa-linux-x86_64.tar.gz
 ./pdf2pdfa input.pdf
 ```
 
-On Windows, extract the ZIP and double-click `PDF2PDFA.exe`. Select a PDF or
-drag it onto the window, keep the recommended PDF/A-2b profile unless another
-part is required, and choose **Convertir**. The output is written beside the
-original document as `<name>.pdfa.pdf`.
+On macOS 11+ Apple silicon:
+
+```console
+shasum -a 256 -c --ignore-missing SHA256SUMS
+tar -xzf pdf2pdfa-macos-aarch64.tar.gz
+./pdf2pdfa input.pdf
+```
+
+On macOS 11+ Intel:
+
+```console
+shasum -a 256 -c --ignore-missing SHA256SUMS
+tar -xzf pdf2pdfa-macos-x86_64.tar.gz
+./pdf2pdfa input.pdf
+```
+
+On Windows, verify the ZIP and extract it:
+
+```powershell
+$expected = ((Get-Content .\SHA256SUMS | Where-Object { $_ -like '*pdf2pdfa-windows-x86_64.zip' }) -split '\s+')[0]
+if ((Get-FileHash .\pdf2pdfa-windows-x86_64.zip -Algorithm SHA256).Hash -ne $expected.ToUpper()) { throw 'SHA-256 mismatch' }
+Expand-Archive pdf2pdfa-windows-x86_64.zip -DestinationPath pdf2pdfa
+```
+
+Then double-click `pdf2pdfa\PDF2PDFA.exe`. Select a PDF or drag it onto the
+window, keep the recommended PDF/A-2b profile unless another part is required,
+and choose **Convertir**. The output is written beside the original document as
+`<name>.pdfa.pdf`.
 
 Advanced users can keep using PowerShell with the included CLI:
 
 ```powershell
-Expand-Archive pdf2pdfa-windows-x86_64.zip -DestinationPath pdf2pdfa
 .\pdf2pdfa\pdf2pdfa-cli.exe input.pdf
 ```
 
@@ -113,6 +141,13 @@ cargo build
 cargo test --all-targets
 cargo clippy --all-targets -- -D warnings
 ```
+
+The conversion integration test requires `gs` and `verapdf`, converts the
+synthetic fixture to PDF/A-1b, PDF/A-2b, and PDF/A-3b, checks a negative
+control, and writes `target/tmp/pdfa-validation-report.txt` (or the path in
+`PDF2PDFA_VALIDATION_REPORT`). Set `PDF2PDFA_SKIP_MISSING_TOOLS=1` only for
+optional local runs without those tools. CI always runs the mandatory gate with
+the pinned veraPDF container referenced by `scripts/verapdf-image`.
 
 The release workflow builds a pinned platform runtime, embeds it through
 `PDF2PDFA_GS_BUNDLE`, tests that every packaged executable works with a

@@ -37,19 +37,28 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Test
-        run: cargo test --locked --all-targets
+        run: cargo test --locked --lib --bins --test cli
 
-      - name: Convert smoke-test fixture
+      - name: Validate PDF/A-1b, 2b, and 3b with pinned veraPDF
+        env:
+          PDF2PDFA_VERAPDF: ${{ github.workspace }}/scripts/verapdf-docker.sh
+          PDF2PDFA_VALIDATION_REPORT: ${{ runner.temp }}/pdfa-validation-report.txt
+        run: |
+          chmod +x scripts/verapdf-docker.sh
+          cargo test --locked --test conversion -- --nocapture
+
+      - name: Upload PDF/A validation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfa-validation-report
+          path: ${{ runner.temp }}/pdfa-validation-report.txt
+          if-no-files-found: warn
+
+      - name: Convert smoke-test fixture with pinned veraPDF validation
         run: |
           python3 -c "import base64,pathlib; pathlib.Path('${{ runner.temp }}/source.pdf').write_bytes(base64.b64decode(pathlib.Path('tests/fixtures/vector.pdf.b64').read_text()))"
-          cargo run --locked -- "${{ runner.temp }}/source.pdf" "${{ runner.temp }}/output.pdf" --part 2
-
-      - name: Validate with veraPDF 1.31.259
-        run: |
-          docker run --rm \
-            --volume "${{ runner.temp }}:/data:ro" \
-            ghcr.io/verapdf/cli@sha256:71fa777c561ffb26e90e7947ee561c32e04c0bb26350072cad8b1a24d2bc587a \
-            /data/output.pdf
+          cargo run --locked -- "${{ runner.temp }}/source.pdf" "${{ runner.temp }}/output.pdf" --part 2 --validate --verapdf scripts/verapdf-docker.sh
 
   windows:
     runs-on: windows-2025
@@ -66,4 +75,6 @@ jobs:
         run: cargo clippy --locked --all-targets -- -D warnings
 
       - name: Test native Windows targets
-        run: cargo test --locked --all-targets
+        run: |
+          cargo test --locked --lib --bins
+          cargo test --locked --test cli command_reports_a_missing_input_with_the_usage_exit_code

@@ -103,13 +103,36 @@ jobs:
             --verbose 2>"${{ runner.temp }}/standalone.log"
           grep "${{ runner.temp }}/runtime-cache" "${{ runner.temp }}/standalone.log"
 
-      - name: Validate standalone Linux output with veraPDF 1.31.259
+      - name: Validate standalone Linux output with pinned veraPDF
         if: runner.os == 'Linux'
+        shell: bash
         run: |
-          docker run --rm \
-            --volume "${{ runner.temp }}:/data:ro" \
-            ghcr.io/verapdf/cli@sha256:71fa777c561ffb26e90e7947ee561c32e04c0bb26350072cad8b1a24d2bc587a \
-            /data/output.pdf
+          report="${{ runner.temp }}/validation-report.txt"
+          {
+            echo "Standalone Linux binary validation"
+            echo "Validator reference: $(cat scripts/verapdf-image)"
+            echo "Profile: PDF/A-2b (--flavour 2b)"
+            echo
+            scripts/verapdf-docker.sh --version
+            echo
+          } > "$report"
+          status=0
+          scripts/verapdf-docker.sh \
+            --format text \
+            --verbose \
+            --maxfailuresdisplayed 20 \
+            --flavour 2b \
+            "${{ runner.temp }}/output.pdf" >> "$report" 2>&1 || status=$?
+          cat "$report"
+          exit "$status"
+
+      - name: Upload validation report (Linux)
+        if: always() && runner.os == 'Linux'
+        uses: actions/upload-artifact@v4
+        with:
+          name: pdfa-validation-report-linux
+          path: ${{ runner.temp }}/validation-report.txt
+          if-no-files-found: warn
 
       - name: Package standalone executable (Unix)
         if: runner.os != 'Windows'

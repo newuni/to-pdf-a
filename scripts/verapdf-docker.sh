@@ -21,7 +21,7 @@ if [[ "$#" -eq 0 ]]; then
 fi
 
 if [[ "$#" -eq 1 && "$1" == "--version" ]]; then
-    exec docker run --rm "$image" --version
+    exec docker run --rm --user "$(id -u):$(id -g)" "$image" --version
 fi
 
 last_argument=""
@@ -50,6 +50,7 @@ for argument in "$@"; do
 done
 
 exec docker run --rm \
+    --user "$(id -u):$(id -g)" \
     --volume "$host_directory:/data:ro" \
     "$image" \
     "${docker_arguments[@]}"
